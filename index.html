@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Tonos OPI disponibles</title>
 <!-- build: subir este valor en cada cambio de la página; así las pestañas abiertas con la versión anterior se recargan solas. -->
-<meta name="build" content="2026-11-19.1">
+<meta name="build" content="2026-12-14.1">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#000000">
 <meta name="mobile-web-app-capable" content="yes">
@@ -577,14 +577,15 @@ html:has(#sheet:not([hidden])) .toast,html:has(#datos:not([hidden])) .toast{bott
     var cc={}; ITEMS.forEach(function(it){ if(it.colx>=0&&inLine(it)) cc[it.colx]=(cc[it.colx]||0)+1 });
     if(S.col>=0&&!cc[S.col]) S.col=-1;
     var o='<option value="-1">Todas las colecciones</option>';
+    var nn=ITEMS.filter(function(it){return esNuevo(it)&&inLine(it)}).length; if(nn) o+='<option value="-2">Lo nuevo ('+nn+')</option>'; else if(S.col===-2) S.col=-1;
     (META.cols||[]).forEach(function(n,i){ if(cc[i]) o+='<option value="'+i+'">'+esc(n)+' ('+cc[i]+')</option>' });
-    var el=$('col'); el.innerHTML=o; el.value=String(S.col); el.className=S.col>=0?'on':'';
+    var el=$('col'); el.innerHTML=o; el.value=String(S.col); el.className=S.col!==-1?'on':'';
     el.parentNode.hidden=!Object.keys(cc).length;
   }
   function inLine(it){ return S.line===OUTLET? (it.out>0&&(S.osys<0||it.line===S.osys)) : (!it.soloOut&&(S.line<0||it.line===S.line)) }
   function filtered(){
     var q=norm(S.q);
-    return ITEMS.filter(function(it){ return inLine(it)&&(S.fam<0||it.fam===S.fam)&&(S.col<0||it.colx===S.col)&&(!q||it.s.indexOf(q)>=0) });
+    return ITEMS.filter(function(it){ return inLine(it)&&(S.fam<0||it.fam===S.fam)&&(S.col===-2?esNuevo(it):(S.col<0||it.colx===S.col))&&(!q||it.s.indexOf(q)>=0) });
   }
   function qtyHtml(it){
     var n=S.sel[it.key]||0;
@@ -649,7 +650,7 @@ html:has(#sheet:not([hidden])) .toast,html:has(#datos:not([hidden])) .toast{bott
   }
   function render(){
     var L=filtered(), h='';
-    var promo=OUTLET_ON&&S.line===-1&&S.fam<0&&S.col<0&&!S.q&&ITEMS.some(function(it){return it.out});
+    var promo=OUTLET_ON&&S.line===-1&&S.fam<0&&S.col===-1&&!S.q&&ITEMS.some(function(it){return it.out});
     L.forEach(function(it,i){
       if(promo&&i===0) h+=promoHtml();
       h+=cardHtml(it);
@@ -681,11 +682,15 @@ html:has(#sheet:not([hidden])) .toast,html:has(#datos:not([hidden])) .toast{bott
   }
   function rowsHtml(){
     var h='';
-    // Lo nuevo: la colección más nueva con al menos 3 productos disponibles.
-    var cc={}; ITEMS.forEach(function(it){ if(it.colx>=0&&!it.soloOut) cc[it.colx]=(cc[it.colx]||0)+1 });
-    var ci=Object.keys(cc).map(Number).sort(function(a,b){return a-b}).filter(function(i){return cc[i]>=3})[0];
-    if(ci!=null){ var nv=ITEMS.filter(function(it){return it.colx===ci&&!it.soloOut}); if(RANK) nv.sort(porRank);
-      h+=rowHtml('rnew','Lo nuevo','Colección '+META.cols[ci],nv.slice(0,16),'col:'+ci) }
+    // Lo nuevo: las colecciones (y productos sueltos) que indica "nuevo" en tonos.json; sin eso, la colección más nueva con al menos 3 disponibles.
+    var nv=ITEMS.filter(esNuevo);
+    if(nv.length>=3){ if(RANK) nv.sort(porRank);
+      h+=rowHtml('rnew','Lo nuevo',(META.nuevo&&META.nuevo.titulo)||'',nv.slice(0,16),'col:-2') }
+    else {
+      var cc={}; ITEMS.forEach(function(it){ if(it.colx>=0&&!it.soloOut) cc[it.colx]=(cc[it.colx]||0)+1 });
+      var ci=Object.keys(cc).map(Number).sort(function(a,b){return a-b}).filter(function(i){return cc[i]>=3})[0];
+      if(ci!=null){ var nc=ITEMS.filter(function(it){return it.colx===ci&&!it.soloOut}); if(RANK) nc.sort(porRank);
+        h+=rowHtml('rnew','Lo nuevo','Colección '+META.cols[ci],nc.slice(0,16),'col:'+ci) } }
     if(TOP.length){ var tp=TOP.map(disp).filter(function(it){return it&&TONO[it.line]&&!esComplemento(it)}).slice(0,16);
       h+=rowHtml('rtop','Lo que más piden las manicuras','Los tonos más pedidos del último año',tp,'') }
     var fn=META.fams.indexOf('Nudes y neutros');
@@ -698,6 +703,8 @@ html:has(#sheet:not([hidden])) .toast,html:has(#datos:not([hidden])) .toast{bott
     if(!ESCOMP){ ESCOMP={}; Object.keys(COMPLE).forEach(function(l){ COMPLE[l].forEach(function(k){ ESCOMP[k]=1 }) }) }
     return !!ESCOMP[it.key]||/\b(base|top|primer|gloss|coat|clearly fast)\b/i.test(it.name);
   }
+  function esNuevo(it){ var n=META&&META.nuevo; if(!n||it.soloOut) return false;
+    return (it.colx>=0&&(n.cols||[]).indexOf(META.cols[it.colx])>=0)||(n.skus||[]).indexOf(it.key)>=0 }
   function porRank(a,b){ var x=RANK[a.key], y=RANK[b.key]; return (x==null?1e9:x)-(y==null?1e9:y) }
   // Venta cruzada: base, top y tratamientos de cada sistema que la clienta ya está llevando.
   var COMPLE={0:['22001008000','22001009000','99399000048','22002357000','99350185940','22550199000'],
@@ -1013,7 +1020,7 @@ html:has(#sheet:not([hidden])) .toast,html:has(#datos:not([hidden])) .toast{bott
   });
   function setLine(v){ if(v===OUTLET&&S.line!==OUTLET) setTimeout(ohelpAuto,350); S.line=v; Array.prototype.forEach.call($('lines').children,function(c){c.setAttribute('aria-pressed',+c.getAttribute('data-line')===v)}); $('linesel').value=String(v); $('linesel').className=v>=0?'on':''; buildCols(); render() }
   $('linesel').addEventListener('change',function(){ setLine(+this.value) });
-  $('col').addEventListener('change',function(){ S.col=+this.value; this.className=S.col>=0?'on':''; render() });
+  $('col').addEventListener('change',function(){ S.col=+this.value; this.className=S.col!==-1?'on':''; render() });
   function helpOpen(auto){ vidOpen('help','helpv','snd',auto) }
   function vidOpen(hid,vid,sid,auto){
     var h=$(hid), v=$(vid), sb=$(sid); h.hidden=false; sb.hidden=true;
